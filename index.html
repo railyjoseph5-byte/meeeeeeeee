@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Campus Food Hall | Pre-Order & Queue System</title>
+    <!-- Tailwind CSS for Mobile-First Styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Supabase JS Client -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @keyframes pulse-border {
+            0%, 100% { border-color: #22c55e; }
+            50% { border-color: #86efac; }
+        }
+        .ready-alert {
+            animation: pulse-border 1.5s infinite;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans pb-24">
+
+    <!-- Top Navigation -->
+    <header class="bg-orange-600 text-white sticky top-0 z-50 shadow-md">
+        <div class="max-w-3xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div>
+                <h1 class="font-bold text-lg leading-tight">🍱 Campus Food Hall</h1>
+                <p class="text-xs text-orange-100">Skip the line • Cash on Pickup Only</p>
+            </div>
+            <div class="flex bg-orange-700 rounded-lg p-1 text-xs font-semibold">
+                <button id="btn-student-view" onclick="switchView('student')" class="px-3 py-1.5 rounded-md bg-white text-orange-700 shadow">Student</button>
+                <button id="btn-vendor-view" onclick="switchView('vendor')" class="px-3 py-1.5 rounded-md text-orange-100 hover:text-white">Vendor</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- STUDENT VIEW                               -->
+    <!-- ========================================== -->
+    <main id="student-view" class="max-w-3xl mx-auto px-4 pt-4 space-y-6">
+
+        <!-- Live Order Status Banner (Visible if student has an active order) -->
+        <section id="active-order-box" class="hidden bg-white border-2 border-orange-400 rounded-xl p-4 shadow-md">
+            <div class="flex justify-between items-start">
+                <div>
+                    <span class="text-xs font-bold uppercase tracking-wider text-gray-400">Your Active Queue Ticket</span>
+                    <h2 id="tracker-queue-num" class="text-3xl font-black text-orange-600">#Q-000</h2>
+                </div>
+                <span id="tracker-status-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-yellow-100 text-yellow-800">
+                    Pending
+                </span>
+            </div>
+            <p id="tracker-items" class="text-sm text-gray-600 mt-2"></p>
+            <div class="mt-3 pt-3 border-t flex justify-between items-center text-sm">
+                <span class="font-semibold text-gray-700">Prepare Cash: <span id="tracker-total" class="text-green-700 font-bold">₱0</span></span>
+                <button onclick="clearTrackedOrder()" class="text-xs text-gray-400 underline">Dismiss</button>
+            </div>
+        </section>
+
+        <!-- Notification Permission Prompt -->
+        <div id="notif-banner" class="bg-blue-50 border border-blue-200 rounded-xl p-3 flex items-center justify-between text-xs text-blue-800">
+            <span>🔔 Enable alerts to get notified the second your food is ready!</span>
+            <button onclick="requestNotificationPermission()" class="bg-blue-600 text-white px-3 py-1.5 rounded-lg font-semibold shrink-0 ml-2">Enable Alerts</button>
+        </div>
+
+        <!-- Menu Section -->
+        <section>
+            <div class="flex justify-between items-center mb-3">
+                <h2 class="text-lg font-bold text-gray-800">Today's Canteen Menu</h2>
+                <span class="text-xs bg-green-100 text-green-800 px-2.5 py-1 rounded-full font-semibold">💵 Cash Basis Only</span>
+            </div>
+            <div id="menu-list" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <p class="text-sm text-gray-400">Loading live menu from database...</p>
+            </div>
+        </section>
+
+        <!-- Checkout Drawer / Form -->
+        <section id="cart-section" class="bg-white rounded-xl shadow-sm border p-4 space-y-4">
+            <h3 class="font-bold text-gray-800 border-b pb-2">Your Pre-Order Tray (<span id="cart-count">0</span>)</h3>
+            
+            <div id="cart-items" class="space-y-2 text-sm text-gray-600">
+                <p class="text-gray-400 italic">Your tray is empty. Tap "+ Add" on meals above.</p>
+            </div>
+
+            <div class="border-t pt-3 flex justify-between items-center font-bold text-base">
+                <span>Total (Cash on Pickup):</span>
+                <span id="cart-total" class="text-orange-600 text-xl">₱0.00</span>
+            </div>
+
+            <form id="order-form" onsubmit="submitOrder(event)" class="space-y-3 pt-2">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Student Name *</label>
+                        <input type="text" id="student-name" required placeholder="e.g., Juan Dela Cruz" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-orange-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-gray-600 mb-1">Grade & Section *</label>
+                        <input type="text" id="grade-section" required placeholder="e.g., Grade 12 - Rizal" class="w-full border rounded-lg px-3 py-2 text-sm focus:outline-orange-500">
+                    </div>
+                </div>
+
+                <div class="bg-amber-50 border border-amber-200 rounded-lg p-2.5 text-xs text-amber-800">
+                    <strong>Cash Policy:</strong> No online payment required. Please bring exact cash when your queue number is called at the pickup window.
+                </div>
+
+                <button type="submit" id="submit-order-btn" class="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 rounded-xl shadow transition">
+                    Place Cash Pre-Order
+                </button>
+            </form>
+        </section>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- VENDOR MERCHANT DASHBOARD                  -->
+    <!-- ========================================== -->
+    <main id="vendor-view" class="hidden max-w-4xl mx-auto px-4 pt-4 space-y-6">
+        <div class="flex flex-wrap justify-between items-center gap-2 bg-white p-4 rounded-xl border shadow-sm">
+            <div>
+                <h2 class="text-lg font-bold text-gray-800">👨‍🍳 Canteen Vendor Dashboard</h2>
+                <p class="text-xs text-gray-500">Live incoming student orders • Collect cash upon pickup</p>
+            </div>
+            <button onclick="fetchOrders()" class="text-xs bg-gray-100 hover:bg-gray-200 px-3 py-2 rounded-lg font-semibold">↻ Refresh Orders</button>
+        </div>
+
+        <!-- Orders Grid -->
+        <div id="vendor-orders-list" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <p class="text-sm text-gray-400">Loading incoming orders...</p>
+        </div>
+    </main>
+
+    <!-- ========================================== -->
+    <!-- JAVASCRIPT & SUPABASE LOGIC                -->
+    <!-- ========================================== -->
+    <script>
+        // 1. INITIALIZE SUPABASE (REPLACE WITH YOUR OWN KEYS)
+        const SUPABASE_URL = 'https://beajkjaunwdrlhvqymzl.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJlYWpramF1bndkcmxodnF5bXpsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3MjEzMTksImV4cCI6MjExMTI5NzMxOX0.8H3TS6QT6_Rh-aDcyZF2FexMSCQ3cOMOfUoa_ghpdcg';
+        const db = window.supabase
+            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+            : null;
+
+        // App State
+        let menuItems = [];
+        let cart = [];
+        let trackedOrderId = localStorage.getItem('campus_active_order_id');
+        let lastReadyAlertOrderId = null;
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function formatCurrency(value) {
+            const amount = Number(value);
+            return Number.isFinite(amount) ? amount.toFixed(2) : '0.00';
+        }
+
+        function databaseUnavailable(containerId, message) {
+            if (!db) {
+                const container = document.getElementById(containerId);
+                if (container) {
+                    container.innerHTML = `<p class="text-red-500 text-sm">${escapeHtml(message)}</p>`;
+                }
+                return true;
+            }
+            return false;
+        }
+
+        // 2. INITIAL LOAD
+        window.addEventListener('DOMContentLoaded', () => {
+            if (!db) {
+                databaseUnavailable('menu-list', 'The database client failed to load. Check your internet connection and refresh.');
+                databaseUnavailable('vendor-orders-list', 'The database client failed to load. Check your internet connection and refresh.');
+                return;
+            }
+            fetchMenu();
+            fetchOrders();
+            subscribeToRealtimeOrders();
+            if (trackedOrderId) loadTrackedOrder(trackedOrderId);
+            if ('Notification' in window && Notification.permission === 'granted') {
+                document.getElementById('notif-banner').classList.add('hidden');
+            }
+        });
+
+        // 3. VIEW SWITCHER (Student vs Vendor)
+        function switchView(view) {
+            const studentView = document.getElementById('student-view');
+            const vendorView = document.getElementById('vendor-view');
+            const btnStudent = document.getElementById('btn-student-view');
+            const btnVendor = document.getElementById('btn-vendor-view');
+
+            if (view === 'student') {
+                studentView.classList.remove('hidden');
+                vendorView.classList.add('hidden');
+                btnStudent.className = "px-3 py-1.5 rounded-md bg-white text-orange-700 shadow";
+                btnVendor.className = "px-3 py-1.5 rounded-md text-orange-100 hover:text-white";
+            } else {
+                studentView.classList.add('hidden');
+                vendorView.classList.remove('hidden');
+                btnVendor.className = "px-3 py-1.5 rounded-md bg-white text-orange-700 shadow";
+                btnStudent.className = "px-3 py-1.5 rounded-md text-orange-100 hover:text-white";
+                fetchOrders();
+            }
+        }
+
+        // 4. FETCH MENU FROM SUPABASE
+        async function fetchMenu() {
+            if (databaseUnavailable('menu-list', 'Database connection is unavailable.')) return;
+
+            try {
+                const { data, error } = await db
+                    .from('menu_items')
+                    .select('*')
+                    .eq('is_available', true)
+                    .order('stall_name', { ascending: true });
+
+                if (error) throw error;
+
+                menuItems = Array.isArray(data) ? data : [];
+                renderMenu();
+            } catch (error) {
+                console.error('Error loading menu:', error);
+                document.getElementById('menu-list').innerHTML = `<p class="text-red-500 text-sm">Database connection error: ${escapeHtml(error.message || 'Unable to load the menu.')}</p>`;
+            }
+        }
+
+        function renderMenu() {
+            const container = document.getElementById('menu-list');
+            if (menuItems.length === 0) {
+                container.innerHTML = `<p class="text-sm text-gray-500">No meals are available right now.</p>`;
+                return;
+            }
+            container.innerHTML = menuItems.map(item => `
+                <div class="bg-white p-4 rounded-xl border shadow-sm flex flex-col justify-between">
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wide text-orange-600">${escapeHtml(item.stall_name)}</span>
+                        <h3 class="font-bold text-gray-800 text-sm mt-0.5">${escapeHtml(item.item_name)}</h3>
+                    </div>
+                    <div class="flex justify-between items-center mt-4 pt-2 border-t">
+                        <span class="font-extrabold text-gray-900">₱${formatCurrency(item.price)}</span>
+                        <button onclick="addToCart(${item.id})" class="bg-orange-100 hover:bg-orange-600 text-orange-700 hover:text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+                            + Add
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 5. CART MANAGEMENT
+        function addToCart(itemId) {
+            const item = menuItems.find(m => m.id === itemId);
+            if (!item) return;
+            const existing = cart.find(c => c.id === itemId);
+            if (existing) {
+                existing.qty += 1;
+            } else {
+                cart.push({ ...item, qty: 1 });
+            }
+            renderCart();
+        }
+
+        function removeFromCart(itemId) {
+            cart = cart.filter(c => c.id !== itemId);
+            renderCart();
+        }
+
+        function renderCart() {
+            const cartContainer = document.getElementById('cart-items');
+            const totalEl = document.getElementById('cart-total');
+            const countEl = document.getElementById('cart-count');
+
+            const totalQty = cart.reduce((sum, item) => sum + item.qty, 0);
+            const totalPrice = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+
+            countEl.textContent = totalQty;
+            totalEl.textContent = `₱${totalPrice.toFixed(2)}`;
+
+            if (cart.length === 0) {
+                cartContainer.innerHTML = `<p class="text-gray-400 italic">Your tray is empty. Tap "+ Add" on meals above.</p>`;
+                return;
+            }
+
+            cartContainer.innerHTML = cart.map(item => `
+                <div class="flex justify-between items-center bg-gray-50 px-3 py-2 rounded-lg">
+                    <div>
+                        <span class="font-bold text-gray-800">${item.qty}x</span> ${escapeHtml(item.item_name)}
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="font-semibold">₱${(item.price * item.qty).toFixed(2)}</span>
+                        <button onclick="removeFromCart(${item.id})" class="text-red-500 text-xs font-bold">✕</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // 6. SUBMIT CASH ORDER TO SUPABASE
+        async function submitOrder(e) {
+            e.preventDefault();
+            if (!db) {
+                alert('The database client is unavailable. Check your connection and try again.');
+                return;
+            }
+            if (cart.length === 0) {
+                alert('Please add at least one meal to your tray first.');
+                return;
+            }
+
+            const btn = document.getElementById('submit-order-btn');
+            btn.disabled = true;
+            btn.textContent = 'Sending Order...';
+
+            const studentName = document.getElementById('student-name').value.trim();
+            const gradeSection = document.getElementById('grade-section').value.trim();
+            const itemsSummary = cart.map(c => `${c.qty}x ${c.item_name}`).join(', ');
+            const totalAmount = cart.reduce((sum, item) => sum + (item.price * item.qty), 0);
+            const queueNumber = 'Q-' + Math.floor(100000 + Math.random() * 900000);
+
+            let data;
+            try {
+                const response = await db
+                    .from('orders')
+                    .insert([{
+                        queue_number: queueNumber,
+                        student_name: studentName,
+                        grade_section: gradeSection,
+                        items_summary: itemsSummary,
+                        total_amount: totalAmount,
+                        payment_method: 'Cash on Pickup',
+                        status: 'Pending'
+                    }])
+                    .select()
+                    .single();
+
+                if (response.error) throw response.error;
+                data = response.data;
+            } catch (error) {
+                alert('Failed to place order: ' + (error.message || 'Unknown database error'));
+                return;
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Place Cash Pre-Order';
+            }
+
+            // Save order ID locally to track live status
+            localStorage.setItem('campus_active_order_id', data.id);
+            trackedOrderId = data.id;
+            cart = [];
+            renderCart();
+            document.getElementById('order-form').reset();
+            renderTrackedOrder(data);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // 7. STUDENT LIVE ORDER TRACKER & NOTIFICATIONS
+        async function loadTrackedOrder(orderId) {
+            if (!db) return;
+            try {
+                const { data, error } = await db.from('orders').select('*').eq('id', orderId).single();
+                if (error) throw error;
+                if (data && data.status !== 'Completed') {
+                    renderTrackedOrder(data);
+                } else {
+                    clearTrackedOrder();
+                }
+            } catch (error) {
+                console.error('Error loading tracked order:', error);
+                clearTrackedOrder();
+            }
+        }
+
+        function renderTrackedOrder(order) {
+            const box = document.getElementById('active-order-box');
+            const badge = document.getElementById('tracker-status-badge');
+            box.classList.remove('hidden');
+
+            document.getElementById('tracker-queue-num').textContent = escapeHtml(order.queue_number);
+            document.getElementById('tracker-items').textContent = `${order.student_name} (${order.grade_section}) • ${order.items_summary}`;
+            document.getElementById('tracker-total').textContent = `₱${formatCurrency(order.total_amount)}`;
+            badge.textContent = order.status || 'Pending';
+
+            // Styling based on status
+            box.classList.remove('ready-alert', 'border-green-500', 'bg-green-50');
+            if (order.status === 'Pending') {
+                badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-yellow-100 text-yellow-800";
+            } else if (order.status === 'Preparing') {
+                badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-800";
+            } else if (order.status === 'Ready for Pickup') {
+                badge.className = "px-3 py-1 rounded-full text-xs font-bold bg-green-600 text-white";
+                box.classList.add('ready-alert', 'border-green-500', 'bg-green-50');
+            }
+        }
+
+        function clearTrackedOrder() {
+            localStorage.removeItem('campus_active_order_id');
+            trackedOrderId = null;
+            document.getElementById('active-order-box').classList.add('hidden');
+        }
+
+        function requestNotificationPermission() {
+            if (!('Notification' in window)) {
+                alert('Your browser does not support push notifications.');
+                return;
+            }
+            Notification.requestPermission().then(permission => {
+                if (permission === 'granted') {
+                    document.getElementById('notif-banner').classList.add('hidden');
+                    try {
+                        new Notification('Campus Food Hall', { body: 'Notifications enabled! We will alert you when your meal is ready.' });
+                    } catch (error) {
+                        console.warn('Browser notification could not be displayed:', error);
+                    }
+                }
+            });
+        }
+
+        function triggerReadyAlert(order) {
+            if (String(lastReadyAlertOrderId) === String(order.id)) return;
+            lastReadyAlertOrderId = order.id;
+            // Play pleasant chime sound
+            const audio = new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg');
+            audio.play().catch(() => {});
+
+            // Trigger Browser Push Notification
+            if ('Notification' in window && Notification.permission === 'granted') {
+                try {
+                    new Notification(`🍱 Order ${order.queue_number} is READY!`, {
+                        body: `Head to the pickup counter and prepare ₱${formatCurrency(order.total_amount)} cash.`
+                    });
+                } catch (error) {
+                    console.warn('Browser notification could not be displayed:', error);
+                }
+            }
+        }
+
+        // 8. VENDOR DASHBOARD FUNCTIONS
+        async function fetchOrders() {
+            if (databaseUnavailable('vendor-orders-list', 'Database connection is unavailable.')) return;
+
+            try {
+                const { data, error } = await db
+                    .from('orders')
+                    .select('*')
+                    .neq('status', 'Completed')
+                    .order('created_at', { ascending: true });
+
+                if (error) throw error;
+
+                const container = document.getElementById('vendor-orders-list');
+                if (!data || data.length === 0) {
+                    container.innerHTML = `<p class="text-sm text-gray-500 col-span-2 bg-white p-6 rounded-xl border text-center">No active orders in queue right now.</p>`;
+                    return;
+                }
+
+                container.innerHTML = data.map(order => `
+                <div class="bg-white border rounded-xl p-4 shadow-sm flex flex-col justify-between space-y-3">
+                    <div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-xl font-black text-orange-600">${escapeHtml(order.queue_number)}</span>
+                            <span class="text-xs font-bold px-2.5 py-1 rounded-full ${
+                                order.status === 'Ready for Pickup' ? 'bg-green-100 text-green-800' :
+                                order.status === 'Preparing' ? 'bg-blue-100 text-blue-800' : 'bg-yellow-100 text-yellow-800'
+                            }">${escapeHtml(order.status)}</span>
+                        </div>
+                        <p class="font-bold text-gray-800 text-sm mt-1">${escapeHtml(order.student_name)} <span class="font-normal text-gray-500">(${escapeHtml(order.grade_section)})</span></p>
+                        <p class="text-sm text-gray-700 bg-gray-50 p-2 rounded mt-2 border">${escapeHtml(order.items_summary)}</p>
+                    </div>
+
+                    <div class="pt-2 border-t flex flex-wrap justify-between items-center gap-2">
+                        <span class="text-sm font-bold text-green-700">Collect Cash: ₱${formatCurrency(order.total_amount)}</span>
+                        <div class="flex gap-1.5">
+                            ${order.status === 'Pending' ? `
+                                <button onclick="updateOrderStatus(${order.id}, 'Preparing')" class="bg-blue-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Start Cooking</button>
+                            ` : ''}
+                            ${order.status !== 'Ready for Pickup' ? `
+                                <button onclick="updateOrderStatus(${order.id}, 'Ready for Pickup')" class="bg-green-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Notify Ready</button>
+                            ` : ''}
+                            <button onclick="updateOrderStatus(${order.id}, 'Completed')" class="bg-gray-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg">Paid & Picked Up</button>
+                        </div>
+                    </div>
+                </div>
+                `).join('');
+            } catch (error) {
+                console.error('Error loading orders:', error);
+                document.getElementById('vendor-orders-list').innerHTML =
+                    `<p class="text-red-500 text-sm col-span-2">Unable to load incoming orders: ${escapeHtml(error.message || 'Unknown database error')}</p>`;
+            }
+        }
+
+        async function updateOrderStatus(orderId, newStatus) {
+            if (!db) {
+                alert('The database client is unavailable.');
+                return;
+            }
+            try {
+                const { error } = await db.from('orders').update({ status: newStatus }).eq('id', orderId);
+                if (error) throw error;
+                await fetchOrders();
+            } catch (error) {
+                alert('Failed to update order: ' + (error.message || 'Unknown database error'));
+            }
+        }
+
+        // 9. REAL-TIME DATABASE LISTENER
+        function subscribeToRealtimeOrders() {
+            db.channel('public:orders')
+                .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, payload => {
+                    // Refresh Vendor Dashboard automatically
+                    fetchOrders();
+
+                    // Check if updated order belongs to the current student
+                    const updatedOrder = payload.new;
+                    if (updatedOrder && String(updatedOrder.id) === String(trackedOrderId)) {
+                        if (updatedOrder.status === 'Completed') {
+                            clearTrackedOrder();
+                        } else {
+                            renderTrackedOrder(updatedOrder);
+                            if (updatedOrder.status === 'Ready for Pickup') {
+                                triggerReadyAlert(updatedOrder);
+                            }
+                        }
+                    }
+                })
+                .subscribe();
+        }
+    </script>
+</body>
+</html>
